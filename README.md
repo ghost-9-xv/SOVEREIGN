@@ -1,39 +1,41 @@
 # SOVEREIGN
 
-SOVEREIGN is a TypeScript framework for building AI agent systems that can reason, evaluate, repair, and learn from execution traces. The repository contains the core execution model, structured judgment logic, pattern analysis, memory, outcome tracking, and a PRSE (Principled Recursive Systems Engineering) workflow engine.
+SOVEREIGN is an experimental TypeScript framework for augmenting AI-agent applications with structured task management, evidence-aware evaluation, decisions, pattern analysis, memory, and outcome traceability. It also includes a prototype workflow for Principle of Recursive Systems Engineering (PRSE).
 
-This project is a framework prototype and reference implementation rather than a packaged SaaS product. The code is organized as a library that can be embedded in a host application or used as a building block for experimentation.
+This repository is a framework prototype and reference implementation—not a hosted service or a complete autonomous-agent runtime. Host applications provide their own models, tools, persistence, and operational safeguards.
 
-## Repository status
+## Project status
 
-- Default branch: `MAIN`
-- Primary language: TypeScript
-- License: Apache 2.0
-- Current architecture: framework core + PRSE workflow engine + tests
+- Language: TypeScript (ES modules, Node.js `NodeNext`)
+- License: Apache License 2.0
+- Package version: `0.1.0` (local repository package; no published-registry installation is documented)
+- Main entry point: `src/index.ts`
+- Build output: `dist/`
 
-## What is implemented
+## Current capabilities
 
-The repository currently includes:
+The core library contains:
 
-- Task lifecycle and budget management
-- Execution engine with tool contracts and permission checks
-- Evaluation engine for requirement and criterion scoring
-- Structured decision engine with CHOICE, SCORE, and NOUL judgments
-- Pattern analysis over execution observations
-- Memory system with validation and conflict detection
-- Outcome graph for traceability and decision replay
-- PRSE phases for iterative engineering workflows
+- **Task management:** task requirements, lifecycle states, child tasks, traces, and resource-budget checks.
+- **Execution components:** tool contracts, a tool registry, evidence collection, execution traces, and an in-memory authorization manager.
+- **Evaluation:** configurable criteria, evidence-based evaluation results, completion verdicts, and quality dimensions.
+- **Structured decisions:** CHOICE, SCORE, and NOUL judgments, with deterministic default provider and routing policy.
+- **Pattern analysis:** observations and recurring-pattern discovery.
+- **Memory:** categorized records, retrieval, conflict detection, and memory import/export.
+- **Outcome graph:** links objectives, requirements, artifacts, tests, judgments, and outcomes for traceability.
+- **PRSE prototype:** 12 named engineering phases, phase criteria, iteration history, stopping-condition checks, pattern analysis, and session reports.
+
+The default components are intentionally lightweight and mostly in-memory. In particular, PRSE phase execution currently produces placeholder phase outputs; it does not perform research, write code, run tests, or deploy a solution on its own.
 
 ## Repository layout
 
 ```text
-SOVEREIGN/
-├── README.md
+.
+├── .eslintrc.cjs
 ├── demo.ts
 ├── package.json
 ├── tsconfig.json
 ├── vitest.config.ts
-├── LICENSE
 ├── src/
 │   ├── index.ts
 │   ├── types.ts
@@ -52,186 +54,130 @@ SOVEREIGN/
 │   └── unit/
 │       ├── core.test.ts
 │       └── prse.test.ts
-└── .jules/
-    └── sentinel.md
+└── LICENSE
 ```
 
-## Core components
+## Requirements
 
-### TaskManager
-Manages task creation, state transitions, resource budgets, tool calls, and trace collection.
+- Node.js with npm
 
-### ExecutionEngine
-Runs tasks, enforces tool permissions, records evidence, and tracks execution traces.
+## Install and build
 
-### EvaluationEngine
-Scores task execution against criteria and returns verdicts such as `SUCCESS`, `PARTIAL`, `FAILED`, and `UNVERIFIED`.
-
-### DecisionEngine
-Creates structured judgments using deterministic providers and routing logic for automated or manual follow-up.
-
-### PatternAnalysisEngine
-Finds recurring failure, evaluation, and resource patterns from recorded observations.
-
-### MemorySystem
-Stores short- and long-term memories by category, with validation and conflict detection.
-
-### OutcomeGraph
-Links objectives, requirements, artifacts, evidence, and decisions to support traceability.
-
-### PRSEEngine
-Provides a recursive engineering workflow across phases such as `UNDERSTAND`, `DECONSTRUCT`, `ARCHITECT`, `BUILD`, `EVALUATE`, `DIAGNOSE`, `IMPROVE`, `REPEAT`, `VALIDATE`, `RELEASE`, and `EVOLVE`.
-
-## Installation
-
-From the repository root:
+Clone the repository, then from its root run:
 
 ```bash
-cd SOVEREIGN
 npm install
 npm run build
-npm test
 ```
 
-If you only want to type-check without building:
-
-```bash
-npm run typecheck
-```
+The TypeScript compiler writes JavaScript and declaration files to `dist/`. The package metadata points to `dist/index.js` and `dist/index.d.ts`.
 
 ## Quick start
 
-The simplest entry point is the `Sovereign` class exported from `src/index.ts`.
+The main `Sovereign` class assembles the default in-memory components. This example creates a task and reads the aggregate status:
 
 ```ts
 import { Sovereign } from "./src/index.js";
 
 const sovereign = new Sovereign({
-  initialPermissions: ["READ_FILE", "WRITE_FILE"],
+  initialPermissions: ["READ_FILE"],
   resourceBudget: {
     maxRepairIterations: 3,
-    timeBudgetMs: 60000,
+    timeBudgetMs: 60_000,
     toolCallLimit: 20
   }
 });
 
-const task = sovereign.taskManager.createTask("Build a utility module", [
+const task = sovereign.taskManager.createTask("Review a utility module", [
   {
     id: "req-1",
     type: "MANDATORY",
-    description: "Create a utility function",
-    acceptanceCriteria: ["Function is exported", "Input validation is explicit"],
+    description: "Identify whether the module exports the required function",
+    acceptanceCriteria: ["The function is exported"],
     priority: 10,
     source: "user",
     dependencies: []
   }
 ]);
 
-const status = sovereign.getStatus();
-console.log(status.tasks.total);
+console.log(task.id, task.state);
+console.log(sovereign.getStatus());
 ```
 
-### Registering a tool
+This creates and tracks a task; it does not connect an AI model or perform the requested work automatically.
+
+### Registering and invoking a tool
+
+Tools are supplied by the host application. A contract describes a tool; the handler implements it. For example:
 
 ```ts
-const tool = {
-  name: "read_file",
-  description: "Read a file from disk",
-  acceptedInputs: {
-    type: "object",
-    properties: {
-      path: { type: "string" }
+sovereign.registerTool(
+  "lookup",
+  {
+    name: "lookup",
+    description: "Return a placeholder lookup result",
+    acceptedInputs: { type: "object", properties: { query: { type: "string" } } },
+    outputSchema: { type: "object", properties: { result: { type: "string" } } },
+    preconditions: [],
+    permissions: ["READ_FILE"],
+    sideEffects: [],
+    errors: [],
+    resourceLimits: {
+      maxExecutionTimeMs: 5_000,
+      maxMemoryMb: 32,
+      maxRetries: 0,
+      maxConcurrentCalls: 1
     },
-    required: ["path"]
+    validationRequirements: [],
+    applicableConstraints: []
   },
-  outputSchema: {
-    type: "object",
-    properties: {
-      content: { type: "string" }
-    }
-  },
-  permissions: ["READ_FILE"],
-  sideEffects: ["Reads data from disk"],
-  errors: [],
-  resourceLimits: {
-    maxExecutionTimeMs: 10000,
-    maxMemoryMb: 64,
-    maxRetries: 1,
-    maxConcurrentCalls: 1
-  },
-  validationRequirements: ["Verify path exists"],
-  applicableConstraints: []
-};
+  async ({ query }) => ({ result: `Received: ${String(query)}` })
+);
 
-sovereign.registerTool("read_file", tool, async ({ path }) => ({
-  content: `Contents of ${path}`
-}));
+const task = sovereign.taskManager.createTask("Run a lookup");
+const authorized = await sovereign.executionEngine.checkAuthorization(["READ_FILE"]);
+if (!authorized) throw new Error("Permission not granted");
+
+const result = await sovereign.executionEngine.executeToolCall(task.id, "lookup", {
+  query: "example"
+});
+console.log(result);
 ```
 
-## Example script
+**Security note:** permissions and tool-contract fields are not a complete security boundary. The current tool-call method does not automatically enforce the contract's permission list before invoking a handler. The example explicitly checks permission first, but production hosts must implement and enforce their own authorization, input validation, isolation, and side-effect controls. Do not register tools with sensitive capabilities unless those controls are in place.
 
-The repository includes a demo script at `demo.ts` that illustrates the major framework capabilities:
+## Demo
 
-- task creation and state transitions
-- tool registration and execution
-- evidence collection
-- evaluation and verdict generation
-- structured judgment calls
-- pattern discovery
-- memory storage
-- outcome graph construction
-
-Run it with:
+`demo.ts` exercises the framework APIs using simulated tools and sample evidence; its handlers do not access the filesystem or run a real test process. Run it from the repository root with:
 
 ```bash
 npx tsx demo.ts
 ```
 
-## Development notes
-
-### Testing
+## Development
 
 ```bash
-npm test
+npm test          # Run the Vitest suite once
+npm run test:watch
+npm run typecheck # Type-check without emitting build output
+npm run lint      # Lint TypeScript source files
+npm run build     # Compile and emit declarations to dist/
 ```
 
-The test suite covers the core framework and the PRSE workflow modules.
+Tests are in `tests/unit/` and cover the core modules and PRSE prototype.
 
-### TypeScript build
+## Design principles
 
-```bash
-npm run build
-```
+- **Evidence before confidence:** keep observations and judgments distinguishable and traceable.
+- **Outcome over output:** assess work against requirements and acceptance criteria.
+- **Explicit uncertainty:** represent unsupported or inconclusive results rather than treating them as verified.
+- **Bounded autonomy:** model permissions, resource budgets, and stopping conditions explicitly.
+- **Traceability:** connect requirements, evidence, artifacts, and decisions in the outcome graph.
 
-### Linting
+## Limitations
 
-```bash
-npm run lint
-```
-
-## Architecture principles
-
-The implementation follows a few explicit design ideas:
-
-- Outcome over output: completion is decided by evidence and acceptance criteria.
-- Evidence before confidence: conclusions are tied to traceable observations.
-- Explicit uncertainty: unsupported assertions should be marked as uncertain instead of inferred.
-- Bounded autonomy: permissions, tool contracts, and execution budgets are explicit.
-- Traceability: decisions, requirements, artifacts, and evidence are linked in the outcome graph.
-
-## Known limitations
-
-This repository is best understood as a conceptual framework and engineering substrate rather than a finished production system. Some components intentionally use deterministic or simplified logic as placeholders for extension by a host application or model-backed provider.
-
-Examples of current design assumptions:
-
-- Decision providers are intentionally lightweight and deterministic by default.
-- Authorization is in-memory by default and is intended for local experimentation.
-- Tool execution contracts are explicit but the framework does not provide a server, scheduler, or cloud runtime by itself.
-- The project is designed to be composed with external tooling and model infrastructure.
+SOVEREIGN is an early-stage engineering substrate, not a production-ready agent platform. Default decision-making is deterministic; storage and authorization are in-memory; no model provider, durable database, scheduler, server, or deployment runtime is included. Some APIs are scaffolding or prototypes, and callers should review their behavior and security properties before relying on them.
 
 ## License
 
-This project is licensed under the Apache License 2.0.
-
-See `LICENSE` for full license text.
+Licensed under the Apache License 2.0. See [`LICENSE`](LICENSE) for the full text.
